@@ -10,6 +10,7 @@ sys.path.append(str(ROOT / "src"))
 
 from predict import prepare_new_data
 from api.schemas import Customer
+from api.explain import Explainer
 
 app = FastAPI(title="Bank Churn Predictor API")
 
@@ -18,6 +19,7 @@ app.add_middleware(
 )
 
 model = joblib.load(ROOT / "models" / "best_model.pkl")
+explainer = Explainer(model)
 
 def risk_level(p: float):
     if p<0.3:
@@ -36,4 +38,4 @@ def predict(customer: Customer):
     df = pd.DataFrame([customer.model_dump(by_alias=True)])
     X = prepare_new_data(df)
     p = float(model.predict_proba(X)[0,1])
-    return {"probability": round(p,4), "risk": risk_level(p)}
+    return {"probability": round(p,4), "risk": risk_level(p), "top_factors": explainer.top_factors(X)}
