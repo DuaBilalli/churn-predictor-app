@@ -37,10 +37,16 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
       });
-      if (!response.ok) throw new Error(`Server error (${response.status})`);
+      if (!response.ok) {
+        throw new Error(`The prediction API returned an error (${response.status}). Check the values and try again.`);
+      }
       setResult(await response.json());
     } catch (err) {
-      setError(err.message);
+      setError(
+        err instanceof TypeError
+          ? "Couldn't reach the prediction API. Make sure it's running, then try again."
+          : err.message
+      );
     } finally {
       setLoading(false);
     }
@@ -52,31 +58,51 @@ function App() {
   }
 
   return (
-    <main className="container">
-      <h1>Churn Predictor</h1>
-      <p className="subtitle">
-        Predict whether a bank customer is likely to leave.
-      </p>
+    <div className="page">
+      <header className="header">
+        <p className="brand">Churn Predictor</p>
+        <h1>Will this customer leave the bank?</h1>
+        <p className="intro">
+          Enter a customer's details to get a churn estimate from a Random Forest
+          model, along with the factors that pushed it up or down.
+        </p>
+        <div className="examples">
+          <button type="button" className="ghost" onClick={() => loadExample("high")}>
+            Load a high-risk customer
+          </button>
+          <button type="button" className="ghost" onClick={() => loadExample("low")}>
+            Load a low-risk customer
+          </button>
+        </div>
+      </header>
 
-      <div className="examples">
-        <button type="button" className="secondary" onClick={() => loadExample("high")}>
-          Try a high-risk customer
-        </button>
-        <button type="button" className="secondary" onClick={() => loadExample("low")}>
-          Try a low-risk customer
-        </button>
-      </div>
+      <main className="layout">
+        <CustomerForm
+          customer={customer}
+          onChange={setCustomer}
+          onSubmit={() => predict(customer)}
+          loading={loading}
+        />
 
-      <CustomerForm
-        customer={customer}
-        onChange={setCustomer}
-        onSubmit={() => predict(customer)}
-      />
+        <aside className="panel">
+          {loading && <p className="panel-message">Calculating the risk…</p>}
+          {error && <p className="panel-message error">{error}</p>}
+          {result && <ResultCard result={result} />}
+          {!loading && !error && !result && (
+            <p className="panel-message">
+              Fill in the form, or load an example customer, to see their churn risk here.
+            </p>
+          )}
+        </aside>
+      </main>
 
-      {loading && <p className="status">Predicting…</p>}
-      {error && <p className="status error">{error}</p>}
-      {result && <ResultCard result={result} />}
-    </main>
+      <footer className="footer">
+        Built with React, FastAPI and scikit-learn.{" "}
+        <a href="https://github.com/DuaBilalli/churn-predictor-app" target="_blank" rel="noreferrer">
+          View the source on GitHub
+        </a>
+      </footer>
+    </div>
   );
 }
 
