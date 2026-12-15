@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 const FIELDS = [
   { name: "CreditScore", label: "Credit score", type: "number", min: 300, max: 900 },
   { name: "Geography", label: "Country", type: "select", options: ["France", "Spain", "Germany"] },
@@ -23,8 +21,7 @@ export const DEFAULT_CUSTOMER = {
   HasCrCard: 1, IsActiveMember: 1,
 };
 
-function CustomerForm({ onSubmit }) {
-  const [customer, setCustomer] = useState(DEFAULT_CUSTOMER);
+function CustomerForm({customer, onChange, onSubmit }) {
 
   function handleChange(field, event) {
     let value;
@@ -32,12 +29,12 @@ function CustomerForm({ onSubmit }) {
     else if (field.type === "number") value = Number(event.target.value);
     else value = event.target.value;
 
-    setCustomer({ ...customer, [field.name]: value });
+    onChange({ ...customer, [field.name]: value });
   }
 
   function handleSubmit(event) {
     event.preventDefault(); // stop the page from reloading
-    onSubmit(customer);
+    onSubmit();
   }
 
   return (

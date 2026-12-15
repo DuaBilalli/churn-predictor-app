@@ -68,3 +68,12 @@ button {
 }
 .increases { color: #dc2626; }
 .decreases { color: #16a34a; }
+
+.examples { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+
+button.secondary {
+  background: white;
+  color: #4f46e5;
+  border: 1px solid #4f46e5;
+  font-size: 14px;
+}
