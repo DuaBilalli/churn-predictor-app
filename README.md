@@ -5,10 +5,6 @@ A full-stack ML web app that predicts whether a bank customer will leave and exp
 **🔗 Live demo:** https://churn-predictor-app-tau.vercel.app
 **📄 API docs:** https://churn-predictor-api-4bfl.onrender.com/docs
 
-> The API runs on Render's free tier. After a period of inactivity, the first request can take up to a minute while the server wakes up.
-
-![Churn Predictor screenshot](docs/screenshot.png)
-
 ## Features
 
 - Predicts a customer's churn probability and labels the risk as low, medium or high
