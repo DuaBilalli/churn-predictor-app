@@ -1,172 +1,169 @@
-# Bank Customer Churn Prediction
+# Churn Predictor: Bank Customer Churn App
 
-A machine learning pipeline that predicts whether a bank customer will churn (leave the bank), built with Python.
+A full-stack ML web app that predicts whether a bank customer will leave and explains which factors drove each prediction.
 
-## Project Overview
+**🔗 Live demo:** https://churn-predictor-app-tau.vercel.app
+**📄 API docs:** https://churn-predictor-api-4bfl.onrender.com/docs
 
-This project analyzes a bank's customer records to predict churn probability. It covers the full ML workflow:
+> The API runs on Render's free tier. After a period of inactivity, the first request can take up to a minute while the server wakes up.
 
-- Data cleaning and preprocessing
-- Exploratory data analysis (EDA)
-- Feature engineering 
-- Comparison of four classification algorithms (Logistic Regression, Decision Tree, Random Forest, XGBoost)
-- Class imbalance handling with SMOTE
-- Hyperparameter tuning via RandomizedSearchCV
-- Full evaluation (ROC-AUC, confusion matrix, precision/recall threshold analysis)
-- Model interpretability with SHAP
-  
-## Key EDA Findings
+![Churn Predictor screenshot](docs/screenshot.png)
 
-These are the concrete patterns found in notebooks/eda.ipynb, summarized here.
+## Features
 
-**1. Correlation with churn (Exited), excluding the leaky Complain column:**
+- Predicts a customer's churn probability and labels the risk as low, medium or high
+- Explains every prediction with the 3 most influential factors (SHAP)
+- Validates input on the server (allowed ranges and categories)
+- One-click example customers (high risk and low risk) for a quick demo
+- Mobile-first, responsive interface
+- Automated API tests
 
-| Feature          | Correlation |
-|------------------|------------:|
-| Age              | +0.29       |
-| Balance          | +0.12       |
-| IsActiveMember   | -0.16       |
-| NumOfProducts    | -0.05       |
-| CreditScore      | -0.03       |
+## Tech Stack
 
-No single numeric feature is strongly correlated with churn on its own. This is why a non-linear model (Random Forest/XGBoost) outperforms Logistic Regression.
+| Layer | Tools |
+|-------|-------|
+| Machine learning | Python, pandas, scikit-learn, imbalanced-learn (SMOTE), SHAP |
+| Backend | FastAPI, Pydantic, pytest |
+| Frontend | React (Vite), CSS |
+| Deployment | Docker + Render (API), Vercel (frontend) |
 
-**2. Churn by number of products held:**
+## Architecture
 
-| NumOfProducts    | Churn rate  |
-|------------------|------------:|
-| 1                | 27.7%       |
-| 2                | 7.6%        |
-| 3                | 82.7%       |
-| 4                | 100%        |
+```
+┌──────────────────────┐   POST /predict   ┌──────────────────────────────────┐
+│   React app          │ ────────────────▶ │   FastAPI (Docker on Render)     │
+│   (Vercel)           │ ◀──────────────── │                                  │
+└──────────────────────┘   JSON response   │  1. Validate input (Pydantic)    │
+                                           │  2. Same feature engineering     │
+                                           │     as in training               │
+                                           │  3. Random Forest pipeline       │
+                                           │     → churn probability          │
+                                           │  4. SHAP → top 3 factors         │
+                                           └──────────────────────────────────┘
+```
 
-Customers with 1 product churn at a moderate rate, customers with 2 products are the most loyal segment, but customers with 3 or 4 products churn almost universally. This is a non-linear signal, likely reflecting frustrated customers who were sold multiple products and are close to leaving, or already in the process of leaving. 
+- The trained model is saved as a single scikit-learn pipeline (preprocessing + model), so the API applies exactly the same transformations used during training.
+- The API reuses the training code's feature engineering instead of duplicating it, which keeps training and inference consistent.
+- CORS only allows requests from the deployed frontend and from localhost.
 
-**3. Churn by geography:**
+## API
 
-| Geography | Churn rate |
-|-----------|------------|
-| Germany   | 32.4%      |
-| Spain     | 16.7%      |
-| France    | 16.2%      |
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/health` | Health check |
+| POST | `/predict` | Churn probability, risk level and top factors for one customer |
 
-German customers churn roughly twice as often as French or Spanish customers.
+**Example request:**
 
-**4. Churn by gender:**
+```json
+{
+  "CreditScore": 619, "Geography": "France", "Gender": "Female", "Age": 42,
+  "Tenure": 2, "Balance": 0, "NumOfProducts": 1, "HasCrCard": 1,
+  "IsActiveMember": 1, "EstimatedSalary": 101348.88,
+  "Satisfaction Score": 2, "Card Type": "DIAMOND", "Point Earned": 464
+}
+```
 
-| Gender | Churn rate |
-|--------|------------|
-| Female | 25.1%      |
-| Male   | 16.5%      |
+**Example response:**
 
-**5. Churn by activity status:**
+```json
+{
+  "probability": 0.61,
+  "risk": "high",
+  "top_factors": [
+    {"feature": "Age", "value": 42, "impact": 0.0887, "effect": "increases"},
+    {"feature": "NumOfProducts", "value": 1, "impact": 0.0617, "effect": "increases"},
+    {"feature": "IsActiveMember", "value": 1, "impact": -0.0459, "effect": "decreases"}
+  ]
+}
+```
 
-| IsActiveMember | Churn rate |
-|----------------|------------|
-| Inactiv (0)    | 26.9%      |
-| Active (1)     | 14.3%      |
+Invalid input (for example `"Age": 150` or an unknown country) returns `422` with a description of the problem.
 
-Inactive members churn at nearly double the rate of active ones.
+## The Model
 
-**6. Churn by Age:**
+- **Data:** 10,000 bank customers from a public Kaggle dataset
+- **Data leakage:** the `Complain` column was removed. It matches churn almost perfectly (0.996 correlation) and would not be available before a customer leaves.
+- **Feature engineering:** balance-to-salary ratio, zero-balance flag, age groups, inactive members with 2+ products
+- **Class imbalance:** SMOTE, applied only inside cross-validation folds
+- **Model selection:** Logistic Regression, Decision Tree, Random Forest and XGBoost compared with 5-fold cross-validation. Random Forest performed best and was tuned with RandomizedSearchCV.
 
-Churned customers are older on average (44.8 years) than retained customers (37.4 years). Older customers are more likely to leave.
+**Test set results (Random Forest, threshold 0.5):**
 
-## Data Leakage
+| ROC-AUC | Precision | Recall | F1 | Accuracy |
+|---------|-----------|--------|----|----------|
+| 0.857 | 0.62 | 0.63 | 0.62 | 0.84 |
 
-The raw dataset contains a Complain column with a 0.9957 correlation with the target Exited:
+The API reports a risk level instead of a simple yes/no, because in churn prediction missing a customer who is about to leave usually costs more than a false alarm.
 
-| Complain | Stayed | Churned |
-|----------|--------|---------|
-| 0        | 7952   | 4       |
-| 1        | 10     | 2034    |
-
-Almost every customer who filed a complaint churned, and almost every customer who didn't complain stayed. Training on this column would produce a model with near-perfect but meaningless accuracy, since Complain wouldn't realistically be available before the churn decision in a production setting. For this reason, Complain is dropped explicitly.
-
-## Feature Engineering
-
-**- BalanceSalaryRatio** - Balance / (EstimatedSalary + 1).
-
-**- IsZeroBalance** - shows customers with a 0€ balance.
-
-**- AgeGroup** - bins Age into 6 buckets (18-25, 26-35, ..., 65+).
-
-**- InactiveWithManyProducts** - flags customers who are both inactive (IsActiveMember == 0) and hold 2+ products.
+📊 The full ML analysis (EDA findings, leakage investigation, threshold analysis and SHAP plots) is in the notebooks of this repo and in the original project: [bank-customer-churn-prediction](https://github.com/DuaBilalli/bank-customer-churn-prediction).
 
 ## Project Structure
 
 ```
-bank-customer-churn-prediction/
+churn-predictor-app/
+├── api/                    # FastAPI backend
+│   ├── main.py             # /health and /predict endpoints
+│   ├── schemas.py          # input validation
+│   ├── explain.py          # per-prediction SHAP explanations
+│   ├── requirements.txt    # backend-only dependencies
+│   └── tests/              # API tests
+├── frontend/               # React app (Vite)
+│   └── src/
+│       ├── App.jsx
+│       └── components/     # CustomerForm, ResultCard
+├── src/                    # ML pipeline: preprocessing, training, evaluation
+├── notebooks/              # EDA, feature engineering, SHAP analysis
+├── models/best_model.pkl   # trained pipeline
 ├── data/
-│   ├── raw/ 
-│   └── processed/   
-├── notebooks/
-│   ├── eda.ipynb
-│   ├── feature_engineering.ipynb 
-│   └── interpretability_shap.ipynb 
-├── src/
-│   ├── data_preprocessing.py 
-│   ├── feature_engineering.py
-│   ├── train.py
-│   ├── evaluate.py 
-│   └── predict.py 
-├── models/
-│   └── best_model.pkl  
 ├── reports/
-│   ├── images/           
-│   ├── model_comparison.csv
-│   └── threshold_analysis.csv
-├── requirements.txt
-├── requirements-notebook.txt
-└── README.md
+├── Dockerfile              # backend container
+└── requirements.txt        # full ML dependencies
 ```
 
-## Installation
+## Run Locally
+
+**1. Clone and install**
 
 ```
-git clone https://github.com/DuaBilalli/bank-customer-churn-prediction
-cd bank-customer-churn-prediction
+git clone https://github.com/DuaBilalli/churn-predictor-app
+cd churn-predictor-app
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## Usage
+**2. Start the API**
 
-**1. Train the model**
+```
+uvicorn api.main:app --reload
+```
 
-``` 
+Open http://localhost:8000/docs
+
+**3. Start the frontend** (in a second terminal, requires Node.js)
+
+```
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173
+
+**4. Run the tests**
+
+```
+python -m pytest api/tests -v
+```
+
+**5. Retrain the model** (optional)
+
+```
 python src/train.py
 ```
 
-**2. Evaluate the model**
+## Deployment
 
-``` 
-python src/evaluate.py
-```
-
-**3. Predict on new customers**
-
-``` 
-python src/predict.py --input path/to/new_customers.csv
-```
-
-## Results
-
-Random Forest and XGBoost outperform Logistic Regression and Decision Tree. 
-
-Final tuned model (Random Forest) on the test set, at the default 0.5 threshold:
-
-| Metric               | Value |
-|----------------------|------------|
-| ROC-AUC              | 0.857 |
-| Precision            | 0.62 |
-| Recall               | 0.63 |
-| F1 score             | 0.62 |
-| Accuracy             | 0.84 |
-
-## Model Interpretability (SHAP)
-
-- shap_feature_importance.png - global mean absolute SHAP value per feature (bar chart), showing which features drive predictions the most on average.
-
-- shap_summary_plot.png - per-observation SHAP values, showing both the direction and magnitude of each feature's effect, and how the effect changes with the feature's value (e.g. whether high or low values push predictions toward churn).
+- **Backend:** Render builds the `Dockerfile` and redeploys automatically on every push to `main`.
+- **Frontend:** Vercel builds the `frontend/` folder on every push. The API address is set with the `VITE_API_URL` environment variable.
