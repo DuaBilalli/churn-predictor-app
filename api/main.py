@@ -14,8 +14,16 @@ from api.explain import Explainer
 
 app = FastAPI(title="Bank Churn Predictor API")
 
+ALLOWED_ORIGINS = [
+    "https://churn-predictor-app-tau.vercel.app", # production frontend
+    "http://localhost:5173" # local development
+]
+
 app.add_middleware(
-    CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"]
 )
 
 model = joblib.load(ROOT / "models" / "best_model.pkl")
