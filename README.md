@@ -3,6 +3,7 @@
 A full-stack ML web app that predicts whether a bank customer will leave and explains which factors drove each prediction.
 
 **🔗 Live demo:** https://churn-predictor-app-tau.vercel.app
+
 **📄 API docs:** https://churn-predictor-api-4bfl.onrender.com/docs
 
 ## Features
